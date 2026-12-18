@@ -7,6 +7,25 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **2026-12-18 — Local archive refreshed and extended to 2026-12-17 21Z** —
+  `data/` (not tracked), `notebooks/probes/archive_freshness_check.py` (new).
+  - **What changed.**
+    - 2,536 outdated files were replaced with the bucket's settled copies. They cover 194 time steps: 2026-07-11 00Z → 07-20 00Z, 07-27 00Z → 08-05 00Z, 08-13 (ocean only), 08-29 → 08-31 and 11-20 → 11-21. Our copies had been forecasts, written up to 173 h before their target time. Size of the error, on 2026-11-21: `sigwh` RMS 0.09–0.15 m, largest 2.9 m; `was` RMS 1.8–2.4 kn, largest 34 kn.
+    - 3,328 new files were added: 2026-11-22 00Z → 12-17 21Z, 208 steps × 16 variables. 2022–2025 needed nothing.
+  - **Why earlier syncs missed them.** The bucket (`s3://noaa-weather-service/process/`) is rewritten daily until each step settles: waves and wind on target day + 1, ocean on target day + 2 (`docs/noaa_etl/noaa_update_data.md`). When copying from the bucket to disk, `aws s3 sync` skips a file of the same size unless the local copy is newer. Every grid has a fixed size, so the settled file was never fetched. The command used now, which re-downloads anything whose timestamp differs:
+    `aws s3 sync s3://noaa-weather-service/process/2026/ data/2026/ --exact-timestamps --exclude "*" --include "??/??/0[0369]/*" --include "??/??/1[258]/*" --include "??/??/21/*"`, plus `--exclude` for days not yet settled.
+  - **Still forecasts, and sync cannot fix them.** 50 steps were never rewritten after their target day, because the ETL did not run on the following days. The bucket's own copy is the forecast:
+    - 2026-01-25 00Z → 01-28 21Z (32 steps, all 16 variables);
+    - 2026-11-15 00Z → 11-16 21Z (16 steps);
+    - 2026-10-04 15Z and 2026-11-17 18Z (ocean only).
+
+    Rebuilding them would mean re-running the ETL from NOAA's GFS archive. Separately, 2026-12-17's ocean files (24 files) are not settled yet. The next sync with `--exact-timestamps` replaces them, along with 12-18 onwards once those settle (after about 2026-12-27).
+  - **Effect on earlier results.**
+    - Task 07 (2024) is unaffected.
+    - Windows over 2026-07 → 2026-08 read forecasts before today.
+    - The v3 training window (2025-10-27 → 2026-10-27), task 17's era-3 window and anything else covering 2026-01-25 → 01-28 still include the never-settled steps.
+  - **Verified.** `archive_freshness_check.py` found 191,040 files identical to the bucket. Only an orphaned partial download, `2026/07/20/03/sst.npy.D4faA8d1`, was not in the bucket; it has been deleted. The steps written before their settle day are exactly the 50 above plus 2026-12-17's ocean files. Every step from 2026-11-22 to 12-17 has all 16 files. `load_training_window` loads that window for `sigwh`, `wsh`, `was` and `wad` with T = 208, no all-NaN step, and the `wad` check passing (0 cells beyond tolerance).
+
 - **2026-11-22 — Probes behind the sampler findings kept** —
   `notebooks/probes/` (new): `07_leading_pcs_by_utc_hour.py` (run first;
   caches the PCs in `results/`), `07_increment_energy_by_utc_hour.py`,
